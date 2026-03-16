@@ -1,0 +1,162 @@
+
+import random
+
+def generate_data(
+    n_flights: int,
+    n_gates: int,
+    seed: int,
+    horizon_min: int = 240,
+
+    svc_mean: int = 50,
+    svc_sd: int = 8,
+
+    S_gate: int = 10,
+    S_rwy: int = 2,
+
+    E_max: int = 20,
+    L_max: int = 30,
+
+    BUS_REMOTE: int = 18,
+    REMOTE_TO_REMOTE: int = 25,
+    WALK_PER_GATE: int = 5,
+
+    w_min: int = 5,
+    w_max: int = 30,
+
+    late_slopes=(0.3, 0.8, 3.0),
+    early_slopes=(0.0, 0.5, 0.8),
+    taxi_slopes=(0.5, 1.0, 3.0),
+
+    bigM_gate: int = 10000,
+    bigM_rwy: int = 10000,
+
+    DEV_REF: int = 30):
+
+    rng = random.Random(seed)
+
+    I = list(range(1, n_flights + 1))
+    physical_gates = list(range(1, n_gates + 1))
+    G = physical_gates[:]
+
+    ta = {}
+
+    base_gap = max(1, horizon_min // (n_flights + 1))
+    tcur = 0
+
+    for i in I:
+        tcur += base_gap + rng.randint(-1, 1)
+        tcur = max(0, tcur)
+        ta[i] = min(horizon_min - 1, tcur)
+
+    base_turn = 45
+    trd = {i: int(ta[i] + base_turn + rng.randint(-5, 8)) for i in I}
+
+    svc = {
+        i: int(max(20, min(120, round(rng.gauss(svc_mean, svc_sd)))))
+        for i in I
+    }
+
+    tin = {}
+    tout = {}
+
+    for g in physical_gates:
+        tin[g] = int(max(3, round(6 + 0.25 * g + rng.randint(-1, 2))))
+        tout[g] = int(max(3, round(7 + 0.30 * g + rng.randint(-1, 2))))
+
+    tin[0] = max(tin.values()) + 4
+    tout[0] = max(tout.values()) + 4
+
+    allG = [0] + physical_gates
+    t = {}
+
+    for g in allG:
+        for h in allG:
+
+            if g == 0 and h == 0:
+                t[(g, h)] = REMOTE_TO_REMOTE
+
+            elif g == h:
+                t[(g, h)] = 0
+
+            elif g == 0 or h == 0:
+                t[(g, h)] = BUS_REMOTE
+
+            else:
+                t[(g, h)] = WALK_PER_GATE * abs(g - h)
+
+    conns = []
+
+    for i in I:
+        if i == n_flights:
+            continue
+
+        if rng.random() < 0.45:
+            j = min(n_flights, i + rng.randint(1, min(6, n_flights - i)))
+            conns.append((i, j, rng.randint(w_min, w_max)))
+
+    if len(conns) < max(5, n_flights // 5):
+        for i in range(1, min(n_flights, 10)):
+            if i < n_flights:
+                conns.append((i, i + 1, rng.randint(w_min, w_max)))
+
+    P = list(range(1, len(conns) + 1))
+
+    o = {pid: i for pid, (i, j, wt) in zip(P, conns)}
+    nxt = {pid: j for pid, (i, j, wt) in zip(P, conns)}
+    w = {pid: wt for pid, (i, j, wt) in zip(P, conns)}
+
+    pax = {i: rng.randint(80, 220) for i in I}
+
+
+    data = {
+
+        "I": I,
+        "G": G,
+
+        "ta": ta,
+        "trd": trd,
+        "svc": svc,
+
+        "tin": tin,
+        "tout": tout,
+
+        "P": P,
+        "o": o,
+        "nxt": nxt,
+        "w": w,
+
+        "t": t,
+
+        "S_gate": S_gate,
+        "S_rwy": S_rwy,
+
+        "bigM_gate": bigM_gate,
+        "bigM_rwy": bigM_rwy,
+
+        "late_slopes": late_slopes,
+        "early_slopes": early_slopes,
+        "taxi_slopes": taxi_slopes,
+
+        "E_max": E_max,
+        "L_max": L_max,
+
+        "DEV_REF": DEV_REF,
+        "Delta_max": 30,
+
+        "BUS_REMOTE": BUS_REMOTE,
+        "REMOTE_TO_REMOTE": REMOTE_TO_REMOTE,
+
+        "meta": {
+            "scenario": "uniform_scarce",
+            "seed": seed,
+            "n_flights": n_flights,
+            "n_gates": n_gates,
+            "horizon_min": horizon_min,
+            "svc_mean": svc_mean,
+            "svc_sd": svc_sd
+        },
+
+        "pax": pax
+    }
+
+    return data
